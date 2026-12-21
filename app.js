@@ -3,7 +3,9 @@
   const $ = (id) => document.getElementById(id);
   const home = $('homeView'), sharePanel = $('sharePanel'), viewPanel = $('viewPanel');
   const shareButton = $('shareButton'), viewButton = $('viewButton');
-  let peer = null, localStream = null, hostRoomId = '', viewerCall = null, viewerConn = null, dataConnections = new Map();\n  let highlightsAllowed = false, viewerHighlightAllowed = false, pointerThrottle = 0;\n  const peerColors = new Map();
+  let peer = null, localStream = null, hostRoomId = '', viewerCall = null, viewerConn = null, dataConnections = new Map();
+  let highlightsAllowed = false, viewerHighlightAllowed = false, pointerThrottle = 0;
+  const peerColors = new Map();
   let toastTimer = null;
 
   function status(id, message) { $(id).textContent = message; }
@@ -33,7 +35,7 @@
   function resetPeer() {
     if (viewerCall) { try { viewerCall.close(); } catch {} viewerCall = null; }
     for (const conn of dataConnections.values()) { try { conn.close(); } catch {} }
-    dataConnections.clear();
+    dataConnections.clear(); peerColors.clear(); viewerConn=null;
     if (peer && !peer.destroyed) peer.destroy();
     peer = null;
   }
@@ -62,7 +64,9 @@
     const color=peerColors.get(peerId), layer=$('hostHighlightLayer');
     let pointer=layer.querySelector('[data-peer="'+peerId+'"]');
     if (!pointer) { pointer=document.createElement('div');pointer.className='viewer-pointer';pointer.dataset.peer=peerId;pointer.style.setProperty('--pointer-color',color);layer.append(pointer); }
-    const preview=$('hostPreview'), video=$('hostPreviewVideo'), content=videoContentRect(preview,video), bounds=preview.getBoundingClientRect();\n    const px=(content.left+msg.x*content.width)/bounds.width, py=(content.top+msg.y*content.height)/bounds.height;\n    pointer.style.left=(px*100)+'%';pointer.style.top=(py*100)+'%';
+    const preview=$('hostPreview'), video=$('hostPreviewVideo'), content=videoContentRect(preview,video), bounds=preview.getBoundingClientRect();
+    const px=(content.left+msg.x*content.width)/bounds.width, py=(content.top+msg.y*content.height)/bounds.height;
+    pointer.style.left=(px*100)+'%';pointer.style.top=(py*100)+'%';
     if (msg.type==='highlight-click') { const pulse=document.createElement('div');pulse.className='viewer-click';pulse.style.setProperty('--pointer-color',color);pulse.style.left=(px*100)+'%';pulse.style.top=(py*100)+'%';layer.append(pulse);pulse.addEventListener('animationend',()=>pulse.remove(),{once:true}); }
   }
   function updateViewerCount() {
@@ -77,7 +81,8 @@
     if (!window.Peer) { status('hostStatus','Connection library did not load. Check your internet connection and refresh.'); return; }
     $('startShare').disabled = true; status('hostStatus','Waiting for you to choose a screen…');
     try {
-      localStream = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:30}},audio:true});\n      $('hostPreviewVideo').srcObject=localStream; $('hostPreviewVideo').play().catch(()=>{}); $('hostHighlightLayer').replaceChildren(); setHighlightPermission(false);
+      localStream = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:30}},audio:true});
+      $('hostPreviewVideo').srcObject=localStream; $('hostPreviewVideo').play().catch(()=>{}); $('hostHighlightLayer').replaceChildren(); setHighlightPermission(false);
       hostRoomId = makeRoomCode();
       status('hostStatus','Connecting to the sharing service…');
       peer = new Peer(hostRoomId, peerOptions());
@@ -91,13 +96,14 @@
       peer.on('connection', conn => {
         dataConnections.set(conn.peer, conn); updateViewerCount();
         conn.on('open', () => {
-          conn.send({type:'ready'});
+          conn.send({type:'ready'}); conn.send({type:'highlight-permission',allowed:highlightsAllowed});
           if (localStream) {
             const call = peer.call(conn.peer, localStream, {metadata:{room:hostRoomId}});
             call.on('error', err => console.warn('Viewer call failed',err));
           }
         });
-        conn.on('data', msg => { if (msg?.type==='highlight-pointer' || msg?.type==='highlight-click') drawHostHighlight(conn.peer,msg); });\n        conn.on('close', () => { dataConnections.delete(conn.peer); peerColors.delete(conn.peer); $('hostHighlightLayer').querySelector('[data-peer=\"'+conn.peer+'\"]')?.remove(); updateViewerCount(); });
+        conn.on('data', msg => { if (msg?.type==='highlight-pointer' || msg?.type==='highlight-click') drawHostHighlight(conn.peer,msg); });
+        conn.on('close', () => { dataConnections.delete(conn.peer); peerColors.delete(conn.peer); $('hostHighlightLayer').querySelector('[data-peer=\"'+conn.peer+'\"]')?.remove(); updateViewerCount(); });
         conn.on('error', () => { dataConnections.delete(conn.peer); updateViewerCount(); });
       });
       peer.on('error', err => {
@@ -111,7 +117,8 @@
     } finally { $('startShare').disabled = false; }
   }
   function stopSharing() {
-    if (localStream) { localStream.getTracks().forEach(track => track.stop()); localStream=null; }\n    $('hostPreviewVideo').srcObject=null; setHighlightPermission(false);
+    if (localStream) { localStream.getTracks().forEach(track => track.stop()); localStream=null; }
+    $('hostPreviewVideo').srcObject=null; setHighlightPermission(false);
     resetPeer(); hostRoomId='';
     $('roomBox').classList.add('hidden');
     status('hostStatus','Sharing stopped. Start again whenever you are ready.');
@@ -150,7 +157,17 @@
       status('viewerStatus',message); $('joinButton').disabled=false;
     });
   }
+  function sendViewerHighlight(type,event) {
+    if (!viewerHighlightAllowed || !viewerConn?.open) return;
+    const video=$('viewerStage').querySelector('video'); if (!video) return;
+    const rect=videoContentRect($('viewerStage'),video), box=$('viewerStage').getBoundingClientRect();
+    const x=(event.clientX-box.left-rect.left)/rect.width, y=(event.clientY-box.top-rect.top)/rect.height;
+    if (x<0||x>1||y<0||y>1) return;
+    const now=Date.now(); if(type==='highlight-pointer' && now-pointerThrottle<40) return; pointerThrottle=now;
+    viewerConn.send({type,x,y});
+  }
   function leaveRoom() {
+    viewerHighlightAllowed=false; $('viewerHighlightHint').classList.add('hidden'); $('viewerStage').classList.remove('highlight-enabled');
     resetPeer(); $('viewerStage').innerHTML='<div class="empty-screen"><div class="screen-symbol">▣</div><strong>Your shared screen appears here</strong><span>Enter a room code to connect.</span></div>';
     $('leaveRoom').classList.add('hidden'); $('fullscreenButton').classList.add('hidden'); $('joinButton').disabled=false; status('viewerStatus','You left the room.');
   }
@@ -159,7 +176,13 @@
   viewButton.addEventListener('click',()=>show('view'));
   document.querySelectorAll('[data-home]').forEach(button=>button.addEventListener('click',()=>show('home')));
   $('startShare').addEventListener('click',startSharing);
-  $('stopShare').addEventListener('click',stopSharing);\n  $('toggleHighlights').addEventListener('click',()=>setHighlightPermission(!highlightsAllowed));\n  $('viewerStage').addEventListener('pointermove',event=>sendViewerHighlight('highlight-pointer',event));\n  $('viewerStage').addEventListener('click',event=>{if(event.target.closest('video'))sendViewerHighlight('highlight-click',event);});
+  $('stopShare').addEventListener('click',stopSharing);
+  $('toggleHighlights').addEventListener('click',()=>setHighlightPermission(!highlightsAllowed));
+  $('viewerStage').addEventListener('pointermove',event=>sendViewerHighlight('highlight-pointer',event));
+  $('viewerStage').addEventListener('click',event=>{if(event.target.closest('video'))sendViewerHighlight('highlight-click',event);});
+  $('toggleHighlights').addEventListener('click',()=>setHighlightPermission(!highlightsAllowed));
+  $('viewerStage').addEventListener('pointermove',event=>sendViewerHighlight('highlight-pointer',event));
+  $('viewerStage').addEventListener('click',event=>{if(event.target.closest('video'))sendViewerHighlight('highlight-click',event);});
   $('copyCode').addEventListener('click',() => copy($('roomCode').textContent));
   $('copyLink').addEventListener('click',() => copy($('shareLink').value));
   $('joinForm').addEventListener('submit',event=>{event.preventDefault();joinRoom($('roomInput').value);});
