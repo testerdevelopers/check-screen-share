@@ -132,8 +132,8 @@
     peer = new Peer(undefined, peerOptions());
     peer.on('open', () => {
       const conn = peer.connect(code, {reliable:true}); viewerConn=conn;
-      conn.on('open', () => status('viewerStatus','Connected. Waiting for the host video…'));
-      conn.on('data', msg => { if (msg?.type==='ready') status('viewerStatus','Host is online. Connecting video…'); if (msg?.type==='highlight-permission') { viewerHighlightAllowed=!!msg.allowed; $('viewerStage').classList.toggle('highlight-enabled',viewerHighlightAllowed); $('viewerHighlightHint').classList.toggle('hidden',!viewerHighlightAllowed); } });
+      conn.on('open', () => status('viewerStatus','Connected to host. Waiting for highlight permission and video…'));
+      conn.on('data', msg => { if (msg?.type==='ready') status('viewerStatus','Host is online. Connecting video…'); if (msg?.type==='highlight-permission') { viewerHighlightAllowed=!!msg.allowed; $('viewerStage').classList.toggle('highlight-enabled',viewerHighlightAllowed); $('viewerHighlightHint').classList.toggle('hidden',!viewerHighlightAllowed); status('viewerStatus',viewerHighlightAllowed?'Highlighting enabled by presenter. Move or click on the video.':'Connected. Presenter has not granted highlighting.'); } });
       conn.on('error', () => status('viewerStatus','Could not reach this room. Check the code and try again.'));
       conn.on('close', () => status('viewerStatus','Host connection closed.'));
     });
@@ -164,7 +164,7 @@
     const x=(event.clientX-box.left-rect.left)/rect.width, y=(event.clientY-box.top-rect.top)/rect.height;
     if (x<0||x>1||y<0||y>1) return;
     const now=Date.now(); if(type==='highlight-pointer' && now-pointerThrottle<40) return; pointerThrottle=now;
-    viewerConn.send({type,x,y});
+    try { viewerConn.send({type,x,y}); } catch(err) { console.warn('Highlight message could not be sent',err); status('viewerStatus','Highlight connection interrupted. Rejoin the room.'); }
   }
   function leaveRoom() {
     viewerHighlightAllowed=false; $('viewerHighlightHint').classList.add('hidden'); $('viewerStage').classList.remove('highlight-enabled');
@@ -177,9 +177,6 @@
   document.querySelectorAll('[data-home]').forEach(button=>button.addEventListener('click',()=>show('home')));
   $('startShare').addEventListener('click',startSharing);
   $('stopShare').addEventListener('click',stopSharing);
-  $('toggleHighlights').addEventListener('click',()=>setHighlightPermission(!highlightsAllowed));
-  $('viewerStage').addEventListener('pointermove',event=>sendViewerHighlight('highlight-pointer',event));
-  $('viewerStage').addEventListener('click',event=>{if(event.target.closest('video'))sendViewerHighlight('highlight-click',event);});
   $('toggleHighlights').addEventListener('click',()=>setHighlightPermission(!highlightsAllowed));
   $('viewerStage').addEventListener('pointermove',event=>sendViewerHighlight('highlight-pointer',event));
   $('viewerStage').addEventListener('click',event=>{if(event.target.closest('video'))sendViewerHighlight('highlight-click',event);});
