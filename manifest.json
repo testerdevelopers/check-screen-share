@@ -1,0 +1,17 @@
+{
+  "name": "CHECK Share — Live Screen Sharing",
+  "short_name": "CHECK Share",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0c111d",
+  "theme_color": "#101522",
+  "description": "Share your screen live with a room code or private invite link.",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
