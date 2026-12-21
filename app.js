@@ -62,8 +62,8 @@
     const color=peerColors.get(peerId), layer=$('hostHighlightLayer');
     let pointer=layer.querySelector('[data-peer="'+peerId+'"]');
     if (!pointer) { pointer=document.createElement('div');pointer.className='viewer-pointer';pointer.dataset.peer=peerId;pointer.style.setProperty('--pointer-color',color);layer.append(pointer); }
-    pointer.style.left=(msg.x*100)+'%';pointer.style.top=(msg.y*100)+'%';
-    if (msg.type==='highlight-click') { const pulse=document.createElement('div');pulse.className='viewer-click';pulse.style.setProperty('--pointer-color',color);pulse.style.left=(msg.x*100)+'%';pulse.style.top=(msg.y*100)+'%';layer.append(pulse);pulse.addEventListener('animationend',()=>pulse.remove(),{once:true}); }
+    const preview=$('hostPreview'), video=$('hostPreviewVideo'), content=videoContentRect(preview,video), bounds=preview.getBoundingClientRect();\n    const px=(content.left+msg.x*content.width)/bounds.width, py=(content.top+msg.y*content.height)/bounds.height;\n    pointer.style.left=(px*100)+'%';pointer.style.top=(py*100)+'%';
+    if (msg.type==='highlight-click') { const pulse=document.createElement('div');pulse.className='viewer-click';pulse.style.setProperty('--pointer-color',color);pulse.style.left=(px*100)+'%';pulse.style.top=(py*100)+'%';layer.append(pulse);pulse.addEventListener('animationend',()=>pulse.remove(),{once:true}); }
   }
   function updateViewerCount() {
     const count = dataConnections.size;
