@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101522">
+  <meta name="description" content="Share your screen live with a short room code or a private link.">
+  <title>CHECK Share — Live Screen Sharing</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="preconnect" href="https://0.peerjs.com">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="CHECK Share home"><span class="brand-mark">✓</span><span>CHECK<span class="brand-light"> SHARE</span></span></a>
+      <span class="secure"><span class="secure-dot"></span> Peer-to-peer connection</span>
+    </header>
+
+    <section class="hero" id="homeView">
+      <div class="eyebrow"><span class="live-pulse"></span> YOUR SCREEN, IN REAL TIME</div>
+      <h1>Bring everyone<br><span>onto the same screen.</span></h1>
+      <p class="hero-copy">Share your screen in seconds. Send a short code or link so others can watch live from their browser.</p>
+      <div class="action-grid">
+        <button class="action-card share-card" id="shareButton" type="button">
+          <span class="action-icon">↗</span><span class="action-title">Share screen</span>
+          <span class="action-desc">Broadcast a screen, window or tab</span><span class="action-arrow">→</span>
+        </button>
+        <button class="action-card view-card" id="viewButton" type="button">
+          <span class="action-icon">▣</span><span class="action-title">View a screen</span>
+          <span class="action-desc">Join with a room code or link</span><span class="action-arrow">→</span>
+        </button>
+      </div>
+      <div class="privacy-note"><span>⌁</span> Your screen is only shared after you choose it. Stop sharing at any time.</div>
+    </section>
+
+    <section class="panel hidden" id="sharePanel" aria-labelledby="shareHeading">
+      <button class="back-link" data-home type="button">← Back</button>
+      <div class="panel-heading"><span class="panel-icon">↗</span><div><div class="eyebrow">HOST A SESSION</div><h2 id="shareHeading">Share your screen</h2></div></div>
+      <p class="muted">Choose what you want to show. Your browser will ask you to pick a screen, window or tab.</p>
+      <button class="primary-button" id="startShare" type="button"><span>▣</span> Choose screen &amp; start sharing</button>
+      <div class="room-box hidden" id="roomBox">
+        <div class="room-top"><span class="live-pill"><span></span> LIVE ROOM</span><span class="viewer-count" id="viewerCount">0 viewers</span></div>
+        <div class="room-code-label">YOUR SHARE CODE</div>
+        <div class="room-code-row"><strong id="roomCode">------</strong><button class="icon-button" id="copyCode" type="button" aria-label="Copy room code" title="Copy code">▢</button></div>
+        <label class="room-code-label" for="shareLink">SHAREABLE VIEW LINK</label>
+        <div class="link-row"><input id="shareLink" readonly aria-label="Shareable view link"><button class="secondary-button" id="copyLink" type="button">Copy link</button></div>
+        <p class="tiny-note">Anyone with this code or link can request to watch while your room is live. Keep it private if your screen is sensitive.</p>
+        <button class="stop-button" id="stopShare" type="button">■ Stop sharing</button>
+      </div>
+      <div class="status-line" id="hostStatus" role="status" aria-live="polite">Ready when you are.</div>
+    </section>
+
+    <section class="panel hidden" id="viewPanel" aria-labelledby="viewHeading">
+      <button class="back-link" data-home type="button">← Back</button>
+      <div class="panel-heading"><span class="panel-icon">▣</span><div><div class="eyebrow">JOIN A SESSION</div><h2 id="viewHeading">View a screen</h2></div></div>
+      <p class="muted">Enter the code shared by the host, or open the full invite link.</p>
+      <form id="joinForm" class="join-form">
+        <label for="roomInput">ROOM CODE</label>
+        <div class="join-row"><input id="roomInput" autocomplete="off" autocapitalize="characters" maxlength="24" placeholder="e.g. CHECK-4K8P2M" required><button class="primary-button" type="submit" id="joinButton">Join room →</button></div>
+      </form>
+      <div class="viewer-stage" id="viewerStage">
+        <div class="empty-screen"><div class="screen-symbol">▣</div><strong>Your shared screen appears here</strong><span>Enter a room code to connect.</span></div>
+      </div>
+      <div class="status-line" id="viewerStatus" role="status" aria-live="polite">Not connected.</div>
+      <button class="secondary-button hidden" id="leaveRoom" type="button">Leave room</button>
+    </section>
+
+    <footer><span>CHECK SHARE</span><span>Simple. Direct. Live.</span></footer>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
