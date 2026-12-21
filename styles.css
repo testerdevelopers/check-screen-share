@@ -7,3 +7,15 @@
 .viewer-stage:fullscreen video{width:100%;height:100%;object-fit:contain}
 .viewer-stage:-webkit-full-screen{width:100vw;height:100vh;min-height:100vh;aspect-ratio:auto;border:0;border-radius:0;background:#05070b}
 .viewer-stage:-webkit-full-screen video{width:100%;height:100%;object-fit:contain}
+
+/* Presenter-approved viewer highlighting */
+.highlight-controls{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px;margin-top:18px;border:1px solid #75efc244;border-radius:13px;background:#75efc20b}
+.highlight-controls strong,.highlight-controls span{display:block}.highlight-controls strong{font:700 13px Manrope}.highlight-controls span{font-size:10px;color:var(--muted);margin-top:5px}
+.host-preview-wrap{margin-top:18px}.host-preview-heading{display:flex;justify-content:space-between;gap:8px;color:#8e9db2;font-size:9px;letter-spacing:1.2px;font-weight:700;margin-bottom:8px}.host-preview-heading span{letter-spacing:0;font-weight:400;text-transform:none}
+.host-preview{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:12px;background:#05070b;border:1px solid var(--line)}.host-preview video{width:100%;height:100%;object-fit:contain}.highlight-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.viewer-stage.highlight-enabled{cursor:crosshair}.highlight-hint{font-size:11px;color:var(--mint);margin:10px 0 0}
+.viewer-pointer{position:absolute;width:18px;height:18px;border:2px solid white;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 3px var(--pointer-color),0 2px 12px #000;pointer-events:none}
+.viewer-pointer:after{content:"";position:absolute;width:7px;height:7px;border-radius:50%;background:var(--pointer-color);left:50%;top:50%;transform:translate(-50%,-50%)}
+.viewer-click{position:absolute;width:28px;height:28px;border:3px solid var(--pointer-color);border-radius:50%;transform:translate(-50%,-50%);animation:highlight-pop .65s ease-out forwards;pointer-events:none}
+@keyframes highlight-pop{from{opacity:1;scale:.45}to{opacity:0;scale:1.8}}
+@media(max-width:560px){.highlight-controls{align-items:flex-start;flex-direction:column}.host-preview-heading{font-size:8px}}
