@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const home = $('homeView'), sharePanel = $('sharePanel'), viewPanel = $('viewPanel');
   const shareButton = $('shareButton'), viewButton = $('viewButton');
-  let peer = null, localStream = null, hostRoomId = '', viewerCall = null, dataConnections = new Map();
+  let peer = null, localStream = null, hostRoomId = '', viewerCall = null, viewerConn = null, dataConnections = new Map();\n  let highlightsAllowed = false, viewerHighlightAllowed = false, pointerThrottle = 0;\n  const peerColors = new Map();
   let toastTimer = null;
 
   function status(id, message) { $(id).textContent = message; }
@@ -43,6 +43,28 @@
       {urls:'stun:stun1.l.google.com:19302'}
     ]}};
   }
+  function setHighlightPermission(allowed) {
+    highlightsAllowed = allowed;
+    $('toggleHighlights').textContent = allowed ? 'Revoke permission' : 'Grant permission';
+    $('toggleHighlights').setAttribute('aria-pressed', String(allowed));
+    $('highlightPermissionText').textContent = allowed ? 'On — connected viewers can point and click-highlight.' : 'Off — viewers cannot point or click-highlight.';
+    for (const conn of dataConnections.values()) if (conn.open) conn.send({type:'highlight-permission',allowed});
+    if (!allowed) $('hostHighlightLayer').replaceChildren();
+  }
+  function videoContentRect(stage, video) {
+    const r=stage.getBoundingClientRect(), vw=video.videoWidth||16, vh=video.videoHeight||9;
+    const scale=Math.min(r.width/vw,r.height/vh), w=vw*scale, h=vh*scale;
+    return {left:(r.width-w)/2,top:(r.height-h)/2,width:w,height:h};
+  }
+  function drawHostHighlight(peerId,msg) {
+    if (!highlightsAllowed || !msg || !Number.isFinite(msg.x) || !Number.isFinite(msg.y)) return;
+    if (!peerColors.has(peerId)) peerColors.set(peerId,['#75efc2','#a99aff','#ffbd69','#ff7e9d'][peerColors.size%4]);
+    const color=peerColors.get(peerId), layer=$('hostHighlightLayer');
+    let pointer=layer.querySelector('[data-peer="'+peerId+'"]');
+    if (!pointer) { pointer=document.createElement('div');pointer.className='viewer-pointer';pointer.dataset.peer=peerId;pointer.style.setProperty('--pointer-color',color);layer.append(pointer); }
+    pointer.style.left=(msg.x*100)+'%';pointer.style.top=(msg.y*100)+'%';
+    if (msg.type==='highlight-click') { const pulse=document.createElement('div');pulse.className='viewer-click';pulse.style.setProperty('--pointer-color',color);pulse.style.left=(msg.x*100)+'%';pulse.style.top=(msg.y*100)+'%';layer.append(pulse);pulse.addEventListener('animationend',()=>pulse.remove(),{once:true}); }
+  }
   function updateViewerCount() {
     const count = dataConnections.size;
     $('viewerCount').textContent = count + (count === 1 ? ' viewer' : ' viewers');
@@ -55,7 +77,7 @@
     if (!window.Peer) { status('hostStatus','Connection library did not load. Check your internet connection and refresh.'); return; }
     $('startShare').disabled = true; status('hostStatus','Waiting for you to choose a screen…');
     try {
-      localStream = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:30}},audio:true});
+      localStream = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:30}},audio:true});\n      $('hostPreviewVideo').srcObject=localStream; $('hostPreviewVideo').play().catch(()=>{}); $('hostHighlightLayer').replaceChildren(); setHighlightPermission(false);
       hostRoomId = makeRoomCode();
       status('hostStatus','Connecting to the sharing service…');
       peer = new Peer(hostRoomId, peerOptions());
@@ -75,7 +97,7 @@
             call.on('error', err => console.warn('Viewer call failed',err));
           }
         });
-        conn.on('close', () => { dataConnections.delete(conn.peer); updateViewerCount(); });
+        conn.on('data', msg => { if (msg?.type==='highlight-pointer' || msg?.type==='highlight-click') drawHostHighlight(conn.peer,msg); });\n        conn.on('close', () => { dataConnections.delete(conn.peer); peerColors.delete(conn.peer); $('hostHighlightLayer').querySelector('[data-peer=\"'+conn.peer+'\"]')?.remove(); updateViewerCount(); });
         conn.on('error', () => { dataConnections.delete(conn.peer); updateViewerCount(); });
       });
       peer.on('error', err => {
@@ -89,7 +111,7 @@
     } finally { $('startShare').disabled = false; }
   }
   function stopSharing() {
-    if (localStream) { localStream.getTracks().forEach(track => track.stop()); localStream=null; }
+    if (localStream) { localStream.getTracks().forEach(track => track.stop()); localStream=null; }\n    $('hostPreviewVideo').srcObject=null; setHighlightPermission(false);
     resetPeer(); hostRoomId='';
     $('roomBox').classList.add('hidden');
     status('hostStatus','Sharing stopped. Start again whenever you are ready.');
@@ -102,9 +124,9 @@
     resetPeer(); $('joinButton').disabled=true; status('viewerStatus','Connecting to room ' + code + '…');
     peer = new Peer(undefined, peerOptions());
     peer.on('open', () => {
-      const conn = peer.connect(code, {reliable:true});
+      const conn = peer.connect(code, {reliable:true}); viewerConn=conn;
       conn.on('open', () => status('viewerStatus','Connected. Waiting for the host video…'));
-      conn.on('data', msg => { if (msg?.type==='ready') status('viewerStatus','Host is online. Connecting video…'); });
+      conn.on('data', msg => { if (msg?.type==='ready') status('viewerStatus','Host is online. Connecting video…'); if (msg?.type==='highlight-permission') { viewerHighlightAllowed=!!msg.allowed; $('viewerStage').classList.toggle('highlight-enabled',viewerHighlightAllowed); $('viewerHighlightHint').classList.toggle('hidden',!viewerHighlightAllowed); } });
       conn.on('error', () => status('viewerStatus','Could not reach this room. Check the code and try again.'));
       conn.on('close', () => status('viewerStatus','Host connection closed.'));
     });
@@ -137,7 +159,7 @@
   viewButton.addEventListener('click',()=>show('view'));
   document.querySelectorAll('[data-home]').forEach(button=>button.addEventListener('click',()=>show('home')));
   $('startShare').addEventListener('click',startSharing);
-  $('stopShare').addEventListener('click',stopSharing);
+  $('stopShare').addEventListener('click',stopSharing);\n  $('toggleHighlights').addEventListener('click',()=>setHighlightPermission(!highlightsAllowed));\n  $('viewerStage').addEventListener('pointermove',event=>sendViewerHighlight('highlight-pointer',event));\n  $('viewerStage').addEventListener('click',event=>{if(event.target.closest('video'))sendViewerHighlight('highlight-click',event);});
   $('copyCode').addEventListener('click',() => copy($('roomCode').textContent));
   $('copyLink').addEventListener('click',() => copy($('shareLink').value));
   $('joinForm').addEventListener('submit',event=>{event.preventDefault();joinRoom($('roomInput').value);});
