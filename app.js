@@ -1,0 +1,149 @@
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const home = $('homeView'), sharePanel = $('sharePanel'), viewPanel = $('viewPanel');
+  const shareButton = $('shareButton'), viewButton = $('viewButton');
+  let peer = null, localStream = null, hostRoomId = '', viewerCall = null, dataConnections = new Map();
+  let toastTimer = null;
+
+  function status(id, message) { $(id).textContent = message; }
+  function toast(message) {
+    const el = $('toast'); el.textContent = message; el.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+  }
+  function show(which) {
+    home.classList.toggle('hidden', which !== 'home');
+    sharePanel.classList.toggle('hidden', which !== 'share');
+    viewPanel.classList.toggle('hidden', which !== 'view');
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  function makeRoomCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = new Uint8Array(6); crypto.getRandomValues(bytes);
+    return 'CHECK-' + Array.from(bytes, b => chars[b % chars.length]).join('');
+  }
+  function roomUrl(code) {
+    const url = new URL(location.href); url.search = ''; url.hash = '';
+    url.searchParams.set('room', code); return url.toString();
+  }
+  async function copy(text) {
+    try { await navigator.clipboard.writeText(text); toast('Copied to clipboard'); }
+    catch { const input = document.createElement('textarea'); input.value=text; document.body.append(input); input.select(); document.execCommand('copy'); input.remove(); toast('Copied'); }
+  }
+  function resetPeer() {
+    if (viewerCall) { try { viewerCall.close(); } catch {} viewerCall = null; }
+    for (const conn of dataConnections.values()) { try { conn.close(); } catch {} }
+    dataConnections.clear();
+    if (peer && !peer.destroyed) peer.destroy();
+    peer = null;
+  }
+  function peerOptions() {
+    return {debug: 1, config: {iceServers: [
+      {urls:'stun:stun.l.google.com:19302'},
+      {urls:'stun:stun1.l.google.com:19302'}
+    ]}};
+  }
+  function updateViewerCount() {
+    const count = dataConnections.size;
+    $('viewerCount').textContent = count + (count === 1 ? ' viewer' : ' viewers');
+  }
+
+  async function startSharing() {
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      status('hostStatus','Screen sharing is not supported here. Use a current desktop browser over HTTPS.'); return;
+    }
+    if (!window.Peer) { status('hostStatus','Connection library did not load. Check your internet connection and refresh.'); return; }
+    $('startShare').disabled = true; status('hostStatus','Waiting for you to choose a screen…');
+    try {
+      localStream = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:30}},audio:true});
+      hostRoomId = makeRoomCode();
+      status('hostStatus','Connecting to the sharing service…');
+      peer = new Peer(hostRoomId, peerOptions());
+      peer.on('open', id => {
+        hostRoomId = id;
+        $('roomCode').textContent = id;
+        $('shareLink').value = roomUrl(id);
+        $('roomBox').classList.remove('hidden');
+        status('hostStatus','You are live. Share your code or link with viewers.');
+      });
+      peer.on('connection', conn => {
+        dataConnections.set(conn.peer, conn); updateViewerCount();
+        conn.on('open', () => {
+          conn.send({type:'ready'});
+          if (localStream) {
+            const call = peer.call(conn.peer, localStream, {metadata:{room:hostRoomId}});
+            call.on('error', err => console.warn('Viewer call failed',err));
+          }
+        });
+        conn.on('close', () => { dataConnections.delete(conn.peer); updateViewerCount(); });
+        conn.on('error', () => { dataConnections.delete(conn.peer); updateViewerCount(); });
+      });
+      peer.on('error', err => {
+        console.error(err);
+        status('hostStatus', err.type === 'unavailable-id' ? 'Room code collision. Please stop and start a new share.' : 'Connection issue: ' + err.type);
+      });
+      localStream.getVideoTracks()[0]?.addEventListener('ended', stopSharing, {once:true});
+    } catch (err) {
+      console.error(err); status('hostStatus', err.name === 'NotAllowedError' ? 'Screen sharing was cancelled.' : 'Could not start screen sharing: ' + err.message);
+      if (localStream) { localStream.getTracks().forEach(t=>t.stop()); localStream=null; }
+    } finally { $('startShare').disabled = false; }
+  }
+  function stopSharing() {
+    if (localStream) { localStream.getTracks().forEach(track => track.stop()); localStream=null; }
+    resetPeer(); hostRoomId='';
+    $('roomBox').classList.add('hidden');
+    status('hostStatus','Sharing stopped. Start again whenever you are ready.');
+    $('startShare').disabled = false;
+  }
+  async function joinRoom(rawCode) {
+    const code = rawCode.trim().toUpperCase();
+    if (!/^CHECK-[A-HJ-NP-Z2-9]{6}$/.test(code)) { status('viewerStatus','That code does not look right. Check it and try again.'); return; }
+    if (!window.Peer) { status('viewerStatus','Connection library did not load. Refresh and try again.'); return; }
+    resetPeer(); $('joinButton').disabled=true; status('viewerStatus','Connecting to room ' + code + '…');
+    peer = new Peer(undefined, peerOptions());
+    peer.on('open', () => {
+      const conn = peer.connect(code, {reliable:true});
+      conn.on('open', () => status('viewerStatus','Connected. Waiting for the host video…'));
+      conn.on('data', msg => { if (msg?.type==='ready') status('viewerStatus','Host is online. Connecting video…'); });
+      conn.on('error', () => status('viewerStatus','Could not reach this room. Check the code and try again.'));
+      conn.on('close', () => status('viewerStatus','Host connection closed.'));
+    });
+    peer.on('call', call => {
+      viewerCall = call; call.answer();
+      call.on('stream', stream => {
+        const stage = $('viewerStage'); stage.replaceChildren();
+        const video = document.createElement('video'); video.autoplay=true; video.playsInline=true; video.controls=false; video.srcObject=stream;
+        stage.append(video); video.play().catch(()=>{});
+        status('viewerStatus','You are watching live.');
+        $('leaveRoom').classList.remove('hidden');
+        stream.getTracks().forEach(track=>track.addEventListener('ended',()=>status('viewerStatus','The host stopped sharing.'),{once:true}));
+      });
+      call.on('close',()=>status('viewerStatus','The host ended the share.'));
+      call.on('error',err=>{console.error(err);status('viewerStatus','Video connection failed. Try joining again.');});
+    });
+    peer.on('error', err => {
+      console.error(err);
+      const message = err.type==='peer-unavailable' ? 'Room not found. The host may have stopped sharing.' : 'Connection issue: ' + err.type;
+      status('viewerStatus',message); $('joinButton').disabled=false;
+    });
+  }
+  function leaveRoom() {
+    resetPeer(); $('viewerStage').innerHTML='<div class="empty-screen"><div class="screen-symbol">▣</div><strong>Your shared screen appears here</strong><span>Enter a room code to connect.</span></div>';
+    $('leaveRoom').classList.add('hidden'); $('joinButton').disabled=false; status('viewerStatus','You left the room.');
+  }
+
+  shareButton.addEventListener('click',()=>show('share'));
+  viewButton.addEventListener('click',()=>show('view'));
+  document.querySelectorAll('[data-home]').forEach(button=>button.addEventListener('click',()=>show('home')));
+  $('startShare').addEventListener('click',startSharing);
+  $('stopShare').addEventListener('click',stopSharing);
+  $('copyCode').addEventListener('click',() => copy($('roomCode').textContent));
+  $('copyLink').addEventListener('click',() => copy($('shareLink').value));
+  $('joinForm').addEventListener('submit',event=>{event.preventDefault();joinRoom($('roomInput').value);});
+  $('leaveRoom').addEventListener('click',leaveRoom);
+  window.addEventListener('beforeunload',()=>{if(localStream)localStream.getTracks().forEach(t=>t.stop());resetPeer();});
+
+  const params = new URLSearchParams(location.search);
+  const invited = params.get('room');
+  if (invited) { $('roomInput').value=invited.toUpperCase(); show('view'); }
+})();
