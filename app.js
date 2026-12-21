@@ -116,6 +116,7 @@
         stage.append(video); video.play().catch(()=>{});
         status('viewerStatus','You are watching live.');
         $('leaveRoom').classList.remove('hidden');
+        $('fullscreenButton').classList.remove('hidden');
         stream.getTracks().forEach(track=>track.addEventListener('ended',()=>status('viewerStatus','The host stopped sharing.'),{once:true}));
       });
       call.on('close',()=>status('viewerStatus','The host ended the share.'));
@@ -129,7 +130,7 @@
   }
   function leaveRoom() {
     resetPeer(); $('viewerStage').innerHTML='<div class="empty-screen"><div class="screen-symbol">▣</div><strong>Your shared screen appears here</strong><span>Enter a room code to connect.</span></div>';
-    $('leaveRoom').classList.add('hidden'); $('joinButton').disabled=false; status('viewerStatus','You left the room.');
+    $('leaveRoom').classList.add('hidden'); $('fullscreenButton').classList.add('hidden'); $('joinButton').disabled=false; status('viewerStatus','You left the room.');
   }
 
   shareButton.addEventListener('click',()=>show('share'));
@@ -141,6 +142,26 @@
   $('copyLink').addEventListener('click',() => copy($('shareLink').value));
   $('joinForm').addEventListener('submit',event=>{event.preventDefault();joinRoom($('roomInput').value);});
   $('leaveRoom').addEventListener('click',leaveRoom);
+  $('fullscreenButton').addEventListener('click', async () => {
+    const stage = $('viewerStage');
+    try {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      } else if (stage.requestFullscreen) {
+        await stage.requestFullscreen();
+      } else if (stage.webkitRequestFullscreen) {
+        stage.webkitRequestFullscreen();
+      } else {
+        const video = stage.querySelector('video');
+        if (video?.webkitEnterFullscreen) video.webkitEnterFullscreen();
+        else status('viewerStatus','Full screen is not supported by this browser.');
+      }
+    } catch (err) {
+      console.warn('Full-screen request failed', err);
+      status('viewerStatus','Could not enter full screen. Try the browser full-screen controls.');
+    }
+  });
   window.addEventListener('beforeunload',()=>{if(localStream)localStream.getTracks().forEach(t=>t.stop());resetPeer();});
 
   const params = new URLSearchParams(location.search);
