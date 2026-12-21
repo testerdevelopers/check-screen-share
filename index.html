@@ -51,6 +51,14 @@
         <label class="room-code-label" for="shareLink">SHAREABLE VIEW LINK</label>
         <div class="link-row"><input id="shareLink" readonly aria-label="Shareable view link"><button class="secondary-button" id="copyLink" type="button">Copy link</button></div>
         <p class="tiny-note">Anyone with this code or link can request to watch while your room is live. Keep it private if your screen is sensitive.</p>
+        <div class="highlight-controls">
+          <div><strong>Viewer highlighting</strong><span id="highlightPermissionText">Off — viewers cannot point or click-highlight.</span></div>
+          <button class="secondary-button" id="toggleHighlights" type="button" aria-pressed="false">Grant permission</button>
+        </div>
+        <div class="host-preview-wrap">
+          <div class="host-preview-heading">PRESENTER PREVIEW <span>Viewer highlights appear here</span></div>
+          <div class="host-preview" id="hostPreview"><video id="hostPreviewVideo" autoplay muted playsinline></video><div class="highlight-layer" id="hostHighlightLayer"></div></div>
+        </div>
         <button class="stop-button" id="stopShare" type="button">■ Stop sharing</button>
       </div>
       <div class="status-line" id="hostStatus" role="status" aria-live="polite">Ready when you are.</div>
@@ -68,7 +76,7 @@
         <div class="empty-screen"><div class="screen-symbol">▣</div><strong>Your shared screen appears here</strong><span>Enter a room code to connect.</span></div>
       </div>
       <button class="secondary-button hidden" id="fullscreenButton" type="button" aria-label="View shared screen full screen">⛶ Full screen</button>
-      <div class="status-line" id="viewerStatus" role="status" aria-live="polite">Not connected.</div>
+      <p class="highlight-hint hidden" id="viewerHighlightHint">Presenter has enabled highlighting. Move your pointer over the screen; click to leave a highlight.</p>\n      <div class="status-line" id="viewerStatus" role="status" aria-live="polite">Not connected.</div>
       <button class="secondary-button hidden" id="leaveRoom" type="button">Leave room</button>
     </section>
 
